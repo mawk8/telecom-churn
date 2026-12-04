@@ -1,0 +1,4 @@
+[core]
+    remote = drive
+['remote "drive"']
+    url = gdrive://1byaL1ar5poLXBdYvgG2mT_7kJ0sNqzD1/telecom-churn-dvc

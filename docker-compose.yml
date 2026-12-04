@@ -1,0 +1,61 @@
+services:
+  pipeline:
+    build: .
+    entrypoint: ["python", "-m", "publish_metrics"]
+    command: ["--input", "/data", "--output", "/artifacts"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: churn
+      PGUSER: churn
+      PGPASSWORD: ${CHURN_DB_PASSWORD:-churn-local}
+    volumes:
+      - type: bind
+        source: ${CHURN_DATA_PATH:-../1st_task/out}
+        target: /data
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CHURN_ARTIFACT_PATH:-./artifacts-compose}
+        target: /artifacts
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: churn
+      POSTGRES_USER: churn
+      POSTGRES_PASSWORD: ${CHURN_DB_PASSWORD:-churn-local}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init_db.sql:/docker-entrypoint-initdb.d/01-churn-runs.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "churn", "-d", "churn"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  bi:
+    image: metabase/metabase@sha256:2f8681f7bcb9e754a7f81d2c47c23ccfc31fb96dec1f3b31f733f99cfd112874
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MB_DB_FILE: /metabase-data/metabase.db
+    ports:
+      - "127.0.0.1:${CHURN_BI_PORT:-3000}:3000"
+    volumes:
+      - metabase-data:/metabase-data
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 12
+
+volumes:
+  postgres-data:
+  metabase-data:

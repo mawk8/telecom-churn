@@ -1,0 +1,54 @@
+name: CI
+
+on: [push]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install test dependencies
+        run: python -m pip install -r requirements.txt pytest
+      - name: Run tests
+        run: python -m pytest
+      - name: Build pipeline image
+        run: docker compose build pipeline
+      - name: Verify PostgreSQL metrics publication
+        shell: bash
+        run: |
+          export CHURN_DATA_PATH="$RUNNER_TEMP/churn-fixture"
+          export CHURN_ARTIFACT_PATH="$RUNNER_TEMP/churn-artifacts"
+          mkdir -p "$CHURN_DATA_PATH" "$CHURN_ARTIFACT_PATH/ci-run"
+          cat > "$CHURN_ARTIFACT_PATH/ci-run/metrics.json" <<'JSON'
+          {
+            "validation": {"selected_model": "xgboost_base", "threshold": 0.12},
+            "test": {
+              "count": 100,
+              "positive_count": 5,
+              "average_precision": 0.21,
+              "roc_auc": 0.71,
+              "f1": 0.28,
+              "precision_at_5_percent": 0.29
+            }
+          }
+          JSON
+
+          docker compose up -d --wait --wait-timeout 60 db
+          docker compose run --no-deps -T --entrypoint python pipeline - <<'PY'
+          from pathlib import Path
+          from publish_metrics import publish_metrics
+
+          run_directory = Path('/artifacts/ci-run')
+          publish_metrics(run_directory)
+          publish_metrics(run_directory)
+          PY
+          row=$(docker compose exec -T db psql -U churn -d churn -At -v ON_ERROR_STOP=1 \
+            -c 'SELECT run_id, selected_model, threshold, test_count, positive_count,
+                       average_precision, roc_auc, f1, precision_at_5_percent FROM churn_runs')
+          test "$row" = 'ci-run|xgboost_base|0.12|100|5|0.21|0.71|0.28|0.29'
