@@ -61,12 +61,21 @@ python -m venv .venv
 
 ```powershell
 python -m venv .venv-dvc
-.\.venv-dvc\Scripts\python.exe -m pip install dvc dvc-gdrive
+.\.venv-dvc\Scripts\python.exe -m pip install "dvc[gdrive]==3.67.1" "pyOpenSSL==24.2.1" "cryptography==43.0.3" "asyncssh==2.21.1"
 .\.venv-dvc\Scripts\dvc.exe pull data/features.parquet.dvc
 (Get-FileHash data/features.parquet -Algorithm SHA256).Hash
 ```
 
 Ожидаемый SHA-256: `e1cb562853d916a92f8632501755e34e10d6f9be1aab14adf8717ce20927d701`. Хранилище DVC — подпапка `telecom-churn-dvc` в папке домашних работ Google Drive. Для чтения требуется Google-аккаунт с доступом к хранилищу. Обычный путь Colab к исходному архиву — `/content/drive/MyDrive/big data analytics/out.zip`. Для полного пересчёта понадобится этот архив или его распакованная копия.
+
+В Colab с уже подключённым Google Drive можно использовать тот же кеш через файловую систему. Из корня клона, после установки DVC:
+
+```bash
+dvc remote add --local mounted "/content/drive/MyDrive/big data analytics/telecom-churn-dvc"
+dvc pull -r mounted data/features.parquet.dvc
+```
+
+Этот путь соответствует структуре диска автора. При доступе через общую папку используйте настроенный в репозитории remote `drive`, который адресует папку по ID.
 
 ## Запуск в Docker Compose и просмотр в Metabase
 
